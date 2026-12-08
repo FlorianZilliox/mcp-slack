@@ -312,6 +312,31 @@ func TestShouldAddTool_WriteTool_Attachment(t *testing.T) {
 	})
 }
 
+func TestShouldAddTool_WriteTools(t *testing.T) {
+	// Les outils qui modifient Slack sans poster ne sont pas enregistrés par défaut.
+	for _, tool := range WriteTools {
+		t.Run(tool+" désactivé sans la variable", func(t *testing.T) {
+			cleanup := setEnv(WriteToolEnv, "")
+			defer cleanup()
+			assert.False(t, shouldAddTool(tool, []string{}, WriteToolEnv))
+		})
+		t.Run(tool+" activé par la variable", func(t *testing.T) {
+			cleanup := setEnv(WriteToolEnv, "true")
+			defer cleanup()
+			assert.True(t, shouldAddTool(tool, []string{}, WriteToolEnv))
+		})
+		t.Run(tool+" activé par la liste explicite", func(t *testing.T) {
+			cleanup := setEnv(WriteToolEnv, "")
+			defer cleanup()
+			assert.True(t, shouldAddTool(tool, []string{tool}, WriteToolEnv))
+		})
+	}
+	assert.Len(t, WriteTools, 7)
+	for _, tool := range WriteTools {
+		assert.Contains(t, ValidToolNames, tool)
+	}
+}
+
 // setupMCPClientServer creates an MCP server with the given options and tool handler,
 // wires up a client via stdio pipes, and returns the connected client.
 func setupMCPClientServer(t *testing.T, opts []server.ServerOption, toolHandler server.ToolHandlerFunc) *client.Client {

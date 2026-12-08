@@ -14,11 +14,15 @@ aucun token à copier à la main.
 - Tout tourne **en local**, sur ta machine. Rien n'est envoyé ailleurs.
 - **Chacun se connecte à son propre espace et ne voit que son propre Slack.**
   Rien n'est partagé avec qui que ce soit.
-- Écrire dans Slack (poster, réagir) est désactivé par défaut.
+- Tout ce qui modifie Slack est désactivé par défaut : poster, réagir, marquer
+  comme lu, rejoindre ou quitter un salon, gérer les groupes d'utilisateurs,
+  modifier tes éléments enregistrés. Claude ne peut que lire.
 
 Pour le détail sur la session et la confidentialité, voir [SECURITY.md](SECURITY.md).
 
 ## Installation (Claude Code, y compris l'extension VS Code)
+
+Sur macOS et Linux. Windows n'est pas encore pris en charge par l'installation automatique.
 
 Ouvre un terminal et colle cette ligne :
 

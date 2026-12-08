@@ -94,6 +94,22 @@ func ValidateEnabledTools(tools []string) error {
 	return nil
 }
 
+// WriteToolEnv active les outils qui modifient Slack sans poster de message
+// (rejoindre ou quitter un salon, gérer les groupes d'utilisateurs, modifier les
+// éléments enregistrés). Comme l'envoi de messages, ils sont désactivés par défaut.
+const WriteToolEnv = "SLACK_MCP_WRITE_TOOL"
+
+// WriteTools : les outils couverts par WriteToolEnv.
+var WriteTools = []string{
+	ToolConversationsJoin,
+	ToolConversationsLeave,
+	ToolUsergroupsCreate,
+	ToolUsergroupsUpdate,
+	ToolUsergroupsUsersUpdate,
+	ToolSavedUpdate,
+	ToolSavedClearCompleted,
+}
+
 func shouldAddTool(name string, enabledTools []string, envVarName string) bool {
 	if envVarName == "" {
 		if len(enabledTools) == 0 {
@@ -365,7 +381,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 		), conversationsHandler.ConversationsMarkHandler)
 	}
 
-	if shouldAddTool(ToolConversationsLeave, enabledTools, "") {
+	if shouldAddTool(ToolConversationsLeave, enabledTools, WriteToolEnv) {
 		s.AddTool(mcp.NewTool(ToolConversationsLeave,
 			mcp.WithDescription("Leave a channel, group conversation, or DM. Cannot leave the #general channel."),
 			mcp.WithTitleAnnotation("Leave Channel"),
@@ -377,7 +393,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 		), conversationsHandler.ConversationsLeaveHandler)
 	}
 
-	if shouldAddTool(ToolConversationsJoin, enabledTools, "") {
+	if shouldAddTool(ToolConversationsJoin, enabledTools, WriteToolEnv) {
 		s.AddTool(mcp.NewTool(ToolConversationsJoin,
 			mcp.WithDescription("Join a public channel. Use channels_list or channels_me to find channel IDs."),
 			mcp.WithTitleAnnotation("Join Channel"),
@@ -473,7 +489,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 		), usergroupsHandler.UsergroupsMeHandler)
 	}
 
-	if shouldAddTool(ToolUsergroupsCreate, enabledTools, "") {
+	if shouldAddTool(ToolUsergroupsCreate, enabledTools, WriteToolEnv) {
 		s.AddTool(mcp.NewTool(ToolUsergroupsCreate,
 			mcp.WithDescription("Create a new user group (mention group) in the Slack workspace. After creation, use usergroups_users_update to add members, or users can join themselves with usergroups_me. The handle becomes the @mention (e.g., handle='engineering' creates @engineering)."),
 			mcp.WithTitleAnnotation("Create User Group"),
@@ -494,7 +510,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 		), usergroupsHandler.UsergroupsCreateHandler)
 	}
 
-	if shouldAddTool(ToolUsergroupsUpdate, enabledTools, "") {
+	if shouldAddTool(ToolUsergroupsUpdate, enabledTools, WriteToolEnv) {
 		s.AddTool(mcp.NewTool(ToolUsergroupsUpdate,
 			mcp.WithDescription("Update a user group's metadata: name, handle (@mention), description, or default channels. Does NOT change members - use usergroups_users_update for that. At least one field must be provided."),
 			mcp.WithTitleAnnotation("Update User Group"),
@@ -518,7 +534,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 		), usergroupsHandler.UsergroupsUpdateHandler)
 	}
 
-	if shouldAddTool(ToolUsergroupsUsersUpdate, enabledTools, "") {
+	if shouldAddTool(ToolUsergroupsUsersUpdate, enabledTools, WriteToolEnv) {
 		s.AddTool(mcp.NewTool(ToolUsergroupsUsersUpdate,
 			mcp.WithDescription("Replace all members of a user group with a new list. WARNING: This completely replaces the member list - any user not in the 'users' parameter will be removed. To add/remove just yourself, use usergroups_me instead. To add a single user without removing others, first get current members from usergroups_list with include_users=true, then call this with the combined list."),
 			mcp.WithTitleAnnotation("Update User Group Members"),
@@ -560,7 +576,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 			),
 		), savedHandler.SavedListHandler)
 
-		if shouldAddTool(ToolSavedUpdate, enabledTools, "") {
+		if shouldAddTool(ToolSavedUpdate, enabledTools, WriteToolEnv) {
 			s.AddTool(mcp.NewTool(ToolSavedUpdate,
 				mcp.WithDescription("Update a saved item: mark as completed, set a due date, or both. Use item_id and ts values from saved_list output. Replaces the deprecated stars.add/stars.remove APIs."),
 				mcp.WithTitleAnnotation("Update Saved Item"),
@@ -582,7 +598,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 			), savedHandler.SavedUpdateHandler)
 		}
 
-		if shouldAddTool(ToolSavedClearCompleted, enabledTools, "") {
+		if shouldAddTool(ToolSavedClearCompleted, enabledTools, WriteToolEnv) {
 			s.AddTool(mcp.NewTool(ToolSavedClearCompleted,
 				mcp.WithDescription("Clear all completed saved items from the 'Save for Later' panel. This is a bulk operation that removes all items with state='completed'."),
 				mcp.WithTitleAnnotation("Clear Completed Saved Items"),

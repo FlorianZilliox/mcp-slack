@@ -139,7 +139,9 @@ fi
 
 # 8. Connexion a Slack (la fenetre s'ouvre tout de suite).
 echo ""
-if [ -r /dev/tty ]; then
+# Un terminal est-il vraiment disponible ? '-r /dev/tty' ne suffit pas : quand
+# un assistant (Claude) lance l'installation, le fichier existe mais ne s'ouvre pas.
+if (: < /dev/tty) 2>/dev/null; then
   printf "Sous-domaine de ton espace Slack (par exemple 'etf1' pour etf1.slack.com) : " > /dev/tty
   read workspace < /dev/tty || workspace=""
   if [ -n "${workspace:-}" ]; then

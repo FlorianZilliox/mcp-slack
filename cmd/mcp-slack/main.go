@@ -104,10 +104,9 @@ func main() {
 				return nil
 			}
 		} else {
-			// Pas de session rangee et aucun token fourni : on laisse quand meme
-			// le serveur demarrer (pour ne pas casser le handshake MCP), mais on
-			// explique sur stderr comment se connecter.
-			logger.Warn("Aucune session Slack trouvee. Ouvre une session avec : mcp-slack login <workspace> (par exemple : mcp-slack login etf1), puis relance Claude.",
+			// Pas de session rangee et aucun token fourni : le serveur ne peut pas
+			// demarrer. On s'arrete sur la marche a suivre, en clair.
+			logger.Fatal("Aucune session Slack trouvee. Ouvre une session avec : mcp-slack login <workspace> (par exemple : mcp-slack login etf1), puis relance Claude.",
 				zap.String("context", "console"))
 		}
 	}

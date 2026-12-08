@@ -15,7 +15,10 @@ session (`d`, `d-s` et `dbd`).
   (`<config utilisateur>/mcp-slack/chrome-profile`). Il ne sert qu'à Slack.
 - Chacun se connecte à son propre espace et ne voit que son propre Slack. Rien
   n'est partagé entre les personnes.
-- Les outils d'écriture (poster un message, réagir) sont désactivés par défaut.
+- Tout ce qui modifie Slack est désactivé par défaut : poster un message, réagir,
+  marquer comme lu, rejoindre ou quitter un salon, gérer les groupes
+  d'utilisateurs, modifier les éléments enregistrés. Pour réactiver les trois
+  derniers, il faut le demander explicitement (`SLACK_MCP_WRITE_TOOL=true`).
 
 ## Protéger ta session
 
