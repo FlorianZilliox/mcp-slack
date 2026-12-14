@@ -3,10 +3,12 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/client/transport"
@@ -505,4 +507,77 @@ func TestShouldAddTool_Matrix(t *testing.T) {
 			assert.Equal(t, tt.expected, result)
 		})
 	}
+}
+
+type fauxReauth struct {
+	appels int
+	err    error
+}
+
+func (f *fauxReauth) Reauthenticate(time.Time) error { f.appels++; return f.err }
+
+func TestUnitReauthMiddleware(t *testing.T) {
+	logger := zap.NewNop()
+	req := mcp.CallToolRequest{}
+	req.Params.Name = "conversations_history"
+
+	t.Run("refus puis succès : renouvelle et rejoue une fois", func(t *testing.T) {
+		r := &fauxReauth{}
+		essais := 0
+		h := buildReauthMiddleware(r, logger)(func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			essais++
+			if essais == 1 {
+				return nil, errors.New("slack server error: 403 Forbidden")
+			}
+			return mcp.NewToolResultText("ok"), nil
+		})
+		res, err := h(context.Background(), req)
+		require.NoError(t, err)
+		assert.False(t, res.IsError)
+		assert.Equal(t, 2, essais)
+		assert.Equal(t, 1, r.appels)
+	})
+
+	t.Run("refus déjà mis en forme dans le résultat : reconnu aussi", func(t *testing.T) {
+		r := &fauxReauth{}
+		essais := 0
+		h := buildReauthMiddleware(r, logger)(func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			essais++
+			if essais == 1 {
+				return mcp.NewToolResultError("invalid_auth"), nil
+			}
+			return mcp.NewToolResultText("ok"), nil
+		})
+		res, _ := h(context.Background(), req)
+		assert.False(t, res.IsError)
+		assert.Equal(t, 1, r.appels)
+	})
+
+	t.Run("rafraîchissement impossible : message clair, pas de rejeu", func(t *testing.T) {
+		r := &fauxReauth{err: errors.New("profil déconnecté")}
+		essais := 0
+		h := buildReauthMiddleware(r, logger)(func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			essais++
+			return nil, errors.New("slack server error: 403 Forbidden")
+		})
+		res, err := h(context.Background(), req)
+		require.NoError(t, err)
+		require.True(t, res.IsError)
+		assert.Equal(t, 1, essais)
+		tc, _ := mcp.AsTextContent(res.Content[0])
+		assert.Contains(t, tc.Text, "mcp-slack login")
+	})
+
+	t.Run("autre erreur : ni rafraîchissement ni rejeu", func(t *testing.T) {
+		r := &fauxReauth{}
+		essais := 0
+		h := buildReauthMiddleware(r, logger)(func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			essais++
+			return nil, errors.New("channel_not_found")
+		})
+		_, err := h(context.Background(), req)
+		assert.Error(t, err)
+		assert.Equal(t, 1, essais)
+		assert.Equal(t, 0, r.appels)
+	})
 }

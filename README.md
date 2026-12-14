@@ -57,9 +57,11 @@ le sous-domaine de ton espace Slack, puis une fenêtre s'ouvrira pour te connect
 
 ## Quand la session expire
 
-En général, tu n'as rien à faire. La session Slack expire régulièrement : au
-démarrage suivant, le serveur s'en aperçoit et se reconnecte tout seul. Une
-fenêtre de navigateur s'ouvre alors une quinzaine de secondes, puis se ferme.
+En général, tu n'as rien à faire. La session Slack expire régulièrement, et dès
+que ton adresse IP change (bureau, maison, VPN). Que ce soit au démarrage ou en
+plein travail, le serveur s'en aperçoit au premier refus de Slack, se reconnecte
+tout seul et rejoue la demande : pas besoin de le redémarrer. Une fenêtre de
+navigateur s'ouvre alors une quinzaine de secondes, puis se ferme.
 Pas besoin de te reconnecter : il réutilise le profil de navigateur gardé lors de
 ta première connexion.
 

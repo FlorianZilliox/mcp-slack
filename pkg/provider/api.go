@@ -277,8 +277,14 @@ type MCPSlackClient struct {
 
 type ApiProvider struct {
 	transport string
-	client    SlackAPI
+	client    SlackAPI     // lire par api() : remplacé à chaud quand la session est renouvelée
+	clientMu  sync.RWMutex // protège client
 	logger    *zap.Logger
+
+	// Reconnexion en cours de route (voir reauth.go)
+	reauthMu     sync.Mutex
+	lastReauth   time.Time
+	lastReauthOK bool
 
 	rateLimiter        *rate.Limiter
 	cacheTTL           time.Duration
@@ -901,7 +907,7 @@ func (ap *ApiProvider) ForceRefreshUsers(ctx context.Context) error {
 // for a single cache miss (O(1) API call vs O(all users)).
 // Disk persistence is skipped — the next full refresh will persist the entry.
 func (ap *ApiProvider) PatchUser(ctx context.Context, userID string) (*slack.User, error) {
-	usersInfo, err := ap.client.GetUsersInfo(userID)
+	usersInfo, err := ap.api().GetUsersInfo(userID)
 	if err != nil {
 		ap.logger.Warn("Failed to fetch user for cache patch", zap.String("user_id", userID), zap.Error(err))
 		return nil, err
@@ -1026,7 +1032,7 @@ func (ap *ApiProvider) fetchAndStoreUsers(ctx context.Context) error {
 		optionLimit = slack.GetUsersOptionLimit(1000)
 	)
 
-	users, err := ap.client.GetUsersContext(ctx,
+	users, err := ap.api().GetUsersContext(ctx,
 		optionLimit,
 	)
 	if err != nil {
@@ -1259,7 +1265,7 @@ func (ap *ApiProvider) fetchAndStoreChannels(ctx context.Context) error {
 }
 
 func (ap *ApiProvider) GetSlackConnect(ctx context.Context) ([]slack.User, error) {
-	boot, err := ap.client.ClientUserBoot(ctx)
+	boot, err := ap.api().ClientUserBoot(ctx)
 	if err != nil {
 		ap.logger.Error("Failed to fetch client user boot", zap.Error(err))
 		return nil, err
@@ -1280,7 +1286,7 @@ func (ap *ApiProvider) GetSlackConnect(ctx context.Context) ([]slack.User, error
 
 	res := make([]slack.User, 0, len(collectedIDs))
 	if len(collectedIDs) > 0 {
-		usersInfo, err := ap.client.GetUsersInfo(strings.Join(collectedIDs, ","))
+		usersInfo, err := ap.api().GetUsersInfo(strings.Join(collectedIDs, ","))
 		if err != nil {
 			ap.logger.Error("Failed to fetch users info for shared IMs", zap.Error(err))
 			return nil, err
@@ -1319,7 +1325,7 @@ func (ap *ApiProvider) getChannelsMultiType(ctx context.Context, channelTypes []
 			return nil
 		}
 
-		channels, nextcur, err = ap.client.GetConversationsContext(ctx, params)
+		channels, nextcur, err = ap.api().GetConversationsContext(ctx, params)
 		ap.logger.Debug("Fetched channels",
 			zap.Strings("channelTypes", channelTypes),
 			zap.Int("count", len(channels)),
@@ -1434,16 +1440,16 @@ func (ap *ApiProvider) ServerTransport() string {
 }
 
 func (ap *ApiProvider) Slack() SlackAPI {
-	return ap.client
+	return ap.api()
 }
 
 func (ap *ApiProvider) IsBotToken() bool {
-	client, ok := ap.client.(*MCPSlackClient)
+	client, ok := ap.api().(*MCPSlackClient)
 	return ok && client != nil && client.IsBotToken()
 }
 
 func (ap *ApiProvider) IsOAuth() bool {
-	client, ok := ap.client.(*MCPSlackClient)
+	client, ok := ap.api().(*MCPSlackClient)
 	return ok && client != nil && client.IsOAuth()
 }
 
@@ -1457,7 +1463,7 @@ var slackUserIDPattern = regexp.MustCompile(`^[UW][A-Z0-9]{2,}$`)
 // For browser tokens (xoxc/xoxd), it uses the edge API's UsersSearch method.
 func (ap *ApiProvider) SearchUsers(ctx context.Context, query string, limit int) ([]slack.User, error) {
 	if slackUserIDPattern.MatchString(query) {
-		users, err := ap.client.GetUsersInfo(query)
+		users, err := ap.api().GetUsersInfo(query)
 		if err != nil {
 			return nil, err
 		}
@@ -1471,7 +1477,7 @@ func (ap *ApiProvider) SearchUsers(ctx context.Context, query string, limit int)
 		return ap.searchUsersInCache(query, limit)
 	}
 
-	return ap.client.UsersSearch(ctx, query, limit)
+	return ap.api().UsersSearch(ctx, query, limit)
 }
 
 // searchUsersInCache performs a case-insensitive regex search on cached users.

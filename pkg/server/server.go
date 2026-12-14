@@ -136,6 +136,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 		server.WithLogging(),
 		server.WithRecovery(),
 		server.WithToolHandlerMiddleware(buildErrorRecoveryMiddleware(logger)),
+		server.WithToolHandlerMiddleware(buildReauthMiddleware(provider, logger)),
 		server.WithToolHandlerMiddleware(buildLoggerMiddleware(logger)),
 		server.WithToolHandlerMiddleware(auth.BuildMiddleware(provider.ServerTransport(), logger)),
 	)
@@ -721,6 +722,56 @@ func buildErrorRecoveryMiddleware(logger *zap.Logger) server.ToolHandlerMiddlewa
 			return res, nil
 		}
 	}
+}
+
+// reauthenticator : ce dont le middleware de reconnexion a besoin du fournisseur.
+type reauthenticator interface {
+	Reauthenticate(failedAt time.Time) error
+}
+
+// buildReauthMiddleware : quand un outil se fait refuser par Slack (session
+// expirée, adresse IP changée), renouvelle la session et rejoue l'appel une
+// fois, au lieu d'obliger à redémarrer le serveur (/mcp). Placé juste sous
+// buildErrorRecoveryMiddleware pour voir les erreurs brutes des handlers.
+func buildReauthMiddleware(r reauthenticator, logger *zap.Logger) server.ToolHandlerMiddleware {
+	return func(next server.ToolHandlerFunc) server.ToolHandlerFunc {
+		return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			start := time.Now()
+			res, err := next(ctx, req)
+			if !isAuthFailure(res, err) {
+				return res, err
+			}
+			logger.Warn("Session Slack refusée en cours de route, rafraîchissement automatique…",
+				zap.String("tool", req.Params.Name), zap.String("context", "console"))
+			if rErr := r.Reauthenticate(start); rErr != nil {
+				logger.Warn("Rafraîchissement automatique impossible",
+					zap.String("context", "console"), zap.Error(rErr))
+				return mcp.NewToolResultError("Session Slack expirée, et le rafraîchissement automatique a échoué (" +
+					rErr.Error() + "). Reconnecte-toi avec « mcp-slack login <workspace> » dans un terminal, " +
+					"puis relance le serveur (/mcp dans Claude Code)."), nil
+			}
+			logger.Info("Session Slack renouvelée, nouvel essai",
+				zap.String("tool", req.Params.Name), zap.String("context", "console"))
+			return next(ctx, req)
+		}
+	}
+}
+
+// isAuthFailure : l'appel a-t-il été refusé faute de session valide ? L'erreur
+// peut arriver brute, ou déjà mise en forme dans un résultat d'erreur.
+func isAuthFailure(res *mcp.CallToolResult, err error) bool {
+	if err != nil {
+		return provider.IsAuthError(err)
+	}
+	if res == nil || !res.IsError {
+		return false
+	}
+	for _, c := range res.Content {
+		if tc, ok := mcp.AsTextContent(c); ok && provider.IsAuthErrorText(tc.Text) {
+			return true
+		}
+	}
+	return false
 }
 
 func buildLoggerMiddleware(logger *zap.Logger) server.ToolHandlerMiddleware {
